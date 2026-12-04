@@ -19,6 +19,32 @@
     </div>
 </div>
 
+<!-- Filter Bar -->
+<div class="row mb-3">
+    <div class="col-12">
+        <form method="get" class="d-flex gap-2 flex-wrap align-items-center">
+            <input type="text" name="search" value="{{ search }}" class="form-control" style="max-width:240px;" placeholder="Search by ID or name…">
+            <select name="category" class="form-select" style="max-width:200px;">
+                <option value="">All Categories</option>
+                {% for cat in categories %}
+                    <option value="{{ cat.pk }}" {% if selected_category == cat.pk|stringformat:"s" %}selected{% endif %}>{{ cat.name }}</option>
+                {% endfor %}
+            </select>
+            <select name="status" class="form-select" style="max-width:180px;">
+                <option value="">All Statuses</option>
+                <option value="active" {% if selected_status == 'active' %}selected{% endif %}>Operational</option>
+                <option value="maintenance" {% if selected_status == 'maintenance' %}selected{% endif %}>Under Maintenance</option>
+                <option value="broken" {% if selected_status == 'broken' %}selected{% endif %}>Faulty</option>
+                <option value="retired" {% if selected_status == 'retired' %}selected{% endif %}>Retired</option>
+            </select>
+            <button type="submit" class="btn btn-outline-primary rounded-pill px-4">Filter</button>
+            {% if search or selected_category or selected_status %}
+                <a href="{% url 'equipment-list' %}" class="btn btn-outline-secondary rounded-pill px-3">Clear</a>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
 <div class="row">
     <div class="col-12">
         <div class="card shadow-sm border-0" style="border-radius: 16px;">
@@ -29,10 +55,11 @@
                             <tr>
                                 <th>Image</th>
                                 <th>Equipment ID</th>
-                                <th>Name</th>
+                                <th>Equipment Name</th>
                                 <th>Category</th>
                                 <th>Status</th>
                                 <th>Location</th>
+                                <th>Supplier</th>
                                 <th>Actions</th>
                             </tr>
                         </thead>
@@ -41,7 +68,7 @@
                             <tr>
                                 <td>
                                     {% if eq.image %}
-                                        <img src="{{ eq.image.url }}" alt="{{ eq.name }}" class="rounded shadow-sm" style="width:40px;height:40px;object-fit:cover;">
+                                        <img src="{{ eq.image.url }}" alt="{{ eq.name }}" class="rounded shadow-sm" style="width:40px;height:40px;object-fit:cover;cursor:pointer;transition:transform 0.2s;" onmouseover="this.style.transform='scale(1.1)'" onmouseout="this.style.transform='scale(1)'" data-bs-toggle="modal" data-bs-target="#eqPhotoModal" data-photo-url="{{ eq.image.url }}" data-eq-name="{{ eq.name }}" data-eq-id="{{ eq.equipment_id }}" data-eq-category="{{ eq.category.name }}" data-eq-status="{{ eq.status }}" data-eq-status-display="{{ eq.get_status_display }}" data-eq-location="{{ eq.location|default:'-' }}" data-eq-supplier="{{ eq.supplier.name|default:'-' }}" data-eq-purchase="{{ eq.purchase_date|default:'-' }}" data-eq-notes="{{ eq.notes|default:'-' }}">
                                     {% else %}
                                         <div class="bg-secondary rounded-circle d-flex align-items-center justify-content-center text-white" style="width:40px;height:40px;">
                                             <i class="bi bi-tools"></i>
@@ -63,22 +90,24 @@
                                     {% endif %}
                                 </td>
                                 <td>{{ eq.location|default:"-" }}</td>
+                                <td>{{ eq.supplier.name|default:"-" }}</td>
                                 <td>
-                                    <a href="{% url 'equipment-detail' eq.pk %}" class="btn btn-sm btn-outline-primary">
-                                        <i class="bi bi-eye"></i>
-                                    </a>
                                     {% if is_manager %}
-                                    <a href="{% url 'maintenance-add' eq.pk %}" class="btn btn-sm btn-outline-success ms-1">
+                                    <a href="{% url 'maintenance-add' eq.pk %}" class="btn btn-sm btn-outline-success" title="Maintenance Record">
                                         <i class="bi bi-wrench"></i>
                                     </a>
-                                    <a href="{% url 'equipment-edit' eq.pk %}" class="btn btn-sm btn-outline-secondary ms-1"><i class="bi bi-pencil"></i></a>
-                                    <a href="{% url 'equipment-delete' eq.pk %}" class="btn btn-sm btn-outline-danger ms-1"><i class="bi bi-trash"></i></a>
+                                    <a href="{% url 'equipment-edit' eq.pk %}" class="btn btn-sm btn-outline-secondary ms-1" title="Edit">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                    <a href="{% url 'equipment-delete' eq.pk %}" class="btn btn-sm btn-outline-danger ms-1" title="Delete">
+                                        <i class="bi bi-trash"></i>
+                                    </a>
                                     {% endif %}
                                 </td>
                             </tr>
                             {% empty %}
                             <tr>
-                                <td colspan="7" class="text-center text-muted py-4">No equipment found.</td>
+                                <td colspan="8" class="text-center text-muted py-4">No equipment found.</td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -88,4 +117,93 @@
         </div>
     </div>
 </div>
+
+<!-- Equipment Image Preview Modal Pad -->
+<div class="modal fade" id="eqPhotoModal" tabindex="-1" aria-labelledby="eqPhotoModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content border-0 shadow">
+      <div class="modal-header border-0 pb-0">
+        <h5 class="modal-title fw-bold" id="eqPhotoModalLabel">Equipment Details</h5>
+        <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body p-4">
+        <div class="row g-4">
+          <div class="col-md-6 text-center">
+            <img src="" id="eqModalImagePreview" class="img-fluid rounded shadow-sm" alt="Equipment image" style="max-height: 55vh; object-fit: contain;">
+          </div>
+          <div class="col-md-6">
+            <h4 class="fw-bold text-primary mb-3" id="eqModalName"></h4>
+            <table class="table table-sm table-borderless mb-0">
+              <tbody>
+                <tr>
+                  <th class="text-muted fw-semibold" style="width:120px;">Equipment ID</th>
+                  <td id="eqModalId" class="fw-bold text-primary"></td>
+                </tr>
+                <tr>
+                  <th class="text-muted fw-semibold">Category</th>
+                  <td id="eqModalCategory"></td>
+                </tr>
+                <tr>
+                  <th class="text-muted fw-semibold">Status</th>
+                  <td><span id="eqModalStatus" class="badge fs-6"></span></td>
+                </tr>
+                <tr>
+                  <th class="text-muted fw-semibold">Location</th>
+                  <td id="eqModalLocation"></td>
+                </tr>
+                <tr>
+                  <th class="text-muted fw-semibold">Supplier</th>
+                  <td id="eqModalSupplier"></td>
+                </tr>
+                <tr>
+                  <th class="text-muted fw-semibold">Purchase Date</th>
+                  <td id="eqModalPurchase"></td>
+                </tr>
+                <tr>
+                  <th class="text-muted fw-semibold">Notes</th>
+                  <td id="eqModalNotes" class="text-muted small"></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+    document.addEventListener("DOMContentLoaded", function () {
+        const photoModal = document.getElementById('eqPhotoModal');
+        if (photoModal) {
+            photoModal.addEventListener('show.bs.modal', function (event) {
+                const button = event.relatedTarget;
+
+                photoModal.querySelector('#eqModalImagePreview').src = button.getAttribute('data-photo-url');
+                photoModal.querySelector('#eqModalName').textContent = button.getAttribute('data-eq-name');
+                photoModal.querySelector('#eqModalId').textContent = button.getAttribute('data-eq-id');
+                photoModal.querySelector('#eqModalCategory').textContent = button.getAttribute('data-eq-category');
+                photoModal.querySelector('#eqModalLocation').textContent = button.getAttribute('data-eq-location');
+                photoModal.querySelector('#eqModalSupplier').textContent = button.getAttribute('data-eq-supplier');
+                photoModal.querySelector('#eqModalPurchase').textContent = button.getAttribute('data-eq-purchase');
+                photoModal.querySelector('#eqModalNotes').textContent = button.getAttribute('data-eq-notes');
+
+                // Status Badge
+                const status = button.getAttribute('data-eq-status');
+                const statusBadge = photoModal.querySelector('#eqModalStatus');
+                statusBadge.textContent = button.getAttribute('data-eq-status-display');
+                statusBadge.className = 'badge fs-6';
+                if (status === 'active') {
+                    statusBadge.classList.add('bg-success');
+                } else if (status === 'maintenance') {
+                    statusBadge.classList.add('bg-warning', 'text-dark');
+                } else if (status === 'broken') {
+                    statusBadge.classList.add('bg-danger');
+                } else {
+                    statusBadge.classList.add('bg-dark');
+                }
+            });
+        }
+    });
+</script>
 {% endblock %}

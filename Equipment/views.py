@@ -130,7 +130,25 @@ class EquipmentListView(LoginRequiredMixin, ListView):
 
     def get_queryset(self):
         # Join category/supplier in a single query to avoid per-row lookups in the list (N+1)
-        return super().get_queryset().select_related('category', 'supplier')
+        qs = Equipment.objects.select_related('category', 'supplier')
+        category = self.request.GET.get('category')
+        status = self.request.GET.get('status')
+        search = self.request.GET.get('search', '').strip()
+        if category:
+            qs = qs.filter(category_id=category)
+        if status:
+            qs = qs.filter(status=status)
+        if search:
+            qs = qs.filter(name__icontains=search) | qs.filter(equipment_id__icontains=search)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx['categories'] = EquipmentCategory.objects.all()
+        ctx['selected_category'] = self.request.GET.get('category', '')
+        ctx['selected_status'] = self.request.GET.get('status', '')
+        ctx['search'] = self.request.GET.get('search', '')
+        return ctx
 
 class EquipmentCreateView(CroppedImageMixin, LoginRequiredMixin, RoleRequiredMixin, CreateView):
     model = Equipment
