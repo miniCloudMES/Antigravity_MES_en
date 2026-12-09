@@ -230,6 +230,13 @@ STATIC_ROOT = BASE_DIR / 'static_collect'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
+# PaaS hosts (e.g. DOM Cloud) serve static files from inside the web root and keep uploads
+# outside the deployable tree, so both paths are overridable. Local stack keeps the defaults.
+if os.environ.get('DJANGO_STATIC_ROOT'):
+    STATIC_ROOT = Path(os.environ['DJANGO_STATIC_ROOT']).expanduser()
+if os.environ.get('DJANGO_MEDIA_ROOT'):
+    MEDIA_ROOT = Path(os.environ['DJANGO_MEDIA_ROOT']).expanduser()
+
 # ffmpeg for video transcoding (servers typically use system ffmpeg; dev machines can use imageio-ffmpeg)
 import shutil
 FFMPEG_BIN = shutil.which('ffmpeg') or ''
