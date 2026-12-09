@@ -60,6 +60,12 @@ CSRF_TRUSTED_ORIGINS = [
     if origin.strip()
 ]
 
+# Behind a reverse proxy that terminates TLS (nginx proxy_pass on DOM Cloud / any PaaS):
+# trust X-Forwarded-Proto so request.is_secure() and redirects use https.
+# Enable with DJANGO_PROXY_HEADERS=1 (only when a trusted proxy sets the header).
+if _env_bool('DJANGO_PROXY_HEADERS'):
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
 # Optional production security hardening (all default to off, won't affect development environment):
 #   DJANGO_SECURE_SSL_REDIRECT=true   # Force HTTPS redirect
 #   DJANGO_SECURE_COOKIES=true        # Session/CSRF cookie sent over HTTPS only
