@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Antigravity MES — DOM Cloud 上線 SOP</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 11mm 11mm 9mm 11mm;
+    font-family: "Noto Sans CJK TC", "Noto Sans TC", sans-serif;
+    font-size: 8.85pt; line-height: 1.38; color: #1d2733;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  header {
+    background: #12303f; color: #fff; border-radius: 3mm;
+    padding: 5mm 6mm; margin-bottom: 4mm;
+  }
+  header h1 { margin: 0 0 1.4mm 0; font-size: 15.4pt; letter-spacing: .3pt; }
+  header .sub { font-size: 8.0pt; color: #a9c7d6; }
+  header .badge {
+    display: inline-block; margin-left: 3mm; padding: .6mm 2mm; border-radius: 1mm;
+    background: #1f6f5c; color: #d7f5ec; font-size: 7.4pt; font-weight: 700;
+  }
+  .cols { column-count: 2; column-gap: 6mm; }
+  section { break-inside: avoid; margin-bottom: 3.63mm; }
+  h2 {
+    font-size: 9.7pt; margin: 0 0 1.6mm 0; padding-left: 2.6mm;
+    border-left: 1.6mm solid #1f6f5c; line-height: 1.1;
+  }
+  h2 .n { color: #1f6f5c; font-weight: 700; margin-right: 1mm; }
+  table { width: 100%; border-collapse: collapse; font-size: 8.1pt; }
+  th, td { text-align: left; padding: 1.16mm 1.5mm; border-bottom: .2mm solid #d8e0e6; vertical-align: top; }
+  th { background: #eef3f6; font-weight: 700; color: #12303f; }
+  td code, p code, li code { font-family: "Noto Sans Mono CJK TC", monospace; font-size: 8pt;
+    background: #f1f4f7; padding: .2mm .8mm; border-radius: .7mm; color: #0d4b5c; }
+  pre { margin: 0; padding: 2mm 2.4mm; background: #0f2630; color: #d9e6ec; border-radius: 1.4mm;
+    font-family: "Noto Sans Mono CJK TC", monospace; font-size: 7.3pt; line-height: 1.4; white-space: pre-wrap; }
+  pre .c { color: #7fa8b8; }
+  ul, ol { margin: 0; padding-left: 4mm; }
+  li { margin-bottom: .9mm; }
+  .warn { background: #fff4e2; border-left: 1.4mm solid #d98324; padding: 1.8mm 2.2mm; border-radius: 1mm; }
+  .ok   { background: #eaf6f1; border-left: 1.4mm solid #1f6f5c; padding: 1.8mm 2.2mm; border-radius: 1mm; }
+  .check { list-style: none; padding-left: 0; }
+  .check li::before { content: "☐ "; color: #1f6f5c; font-weight: 700; }
+  footer {
+    margin-top: 2mm; padding-top: 1.6mm; border-top: .2mm solid #c9d5dd;
+    font-size: 7.1pt; color: #5b7280; display: flex; justify-content: space-between;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Antigravity MES → DOM Cloud 上線 SOP</h1>
+  <div class="sub">
+    repo <b>miniCloudMES/Antigravity_MES_en</b>（branch main）· 已驗證版本 <b>f80700b</b> · 52 tests OK
+    <span class="badge">nginx + Phusion Passenger</span>
+  </div>
+</header>
+
+<div class="cols">
+
+  <section>
+    <h2><span class="n">1</span>前置作業</h2>
+    <ul>
+      <li>DOM Cloud 建站 → <b>GitHub integration</b> 指向上面的 repo，開自動部署。</li>
+      <li><b>Python</b> 選 <code>stable</code>（Django 5.2 需 ≥ 3.10）。</li>
+      <li>把 repo 根目錄的 <code>domcloud.sh</code> 貼進站點 <b>Deploy Script</b>。</li>
+      <li>設好 §3 環境變數後執行一次 <code>restart</code>（Passenger 不會自動重啟）。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>Deploy Script 實際動作</h2>
+    <pre><span class="c"># domcloud.sh（節錄）</span>
+nginx.root:  public_html/public
+passenger:   enabled on, python .pyenv/shims/python
+
+pip install -r requirements.txt
+mkdir -p public/static
+echo "STATIC_ROOT='public/static/'" &gt;&gt; miniMES/settings.py
+ln -sfn ../media public/media      <span class="c"># /media/ 由 nginx 出檔</span>
+python manage.py migrate --run-syncdb   <span class="c"># 必要！</span>
+python manage.py collectstatic --noinput
+passenger_wsgi.py → from miniMES.wsgi import application</pre>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>必填環境變數</h2>
+    <table>
+      <tr><th>變數</th><th>值</th><th>為什麼</th></tr>
+      <tr><td><code>DJANGO_SECRET_KEY</code></td><td><code>openssl rand -hex 32</code></td><td>正式站必設</td></tr>
+      <tr><td><code>DJANGO_DEBUG</code></td><td><code>false</code></td><td>絕不留 true</td></tr>
+      <tr><td><code>DJANGO_ALLOWED_HOSTS</code></td><td>你的站點網域</td><td>否則 400</td></tr>
+      <tr><td><code>DJANGO_CSRF_TRUSTED_ORIGINS</code></td><td><code>https://網域</code></td><td><b>沒設登入 POST 403</b></td></tr>
+      <tr><td><code>DJANGO_USE_X_ACCEL</code></td><td><code>0</code></td><td>沒有 /internal_media/ → 空檔</td></tr>
+      <tr><td><code>DJANGO_LOG_LEVEL</code></td><td><code>INFO</code>（選）</td><td>日誌等級</td></tr>
+    </table>
+    <p style="margin:1.4mm 0 0 0">設定位置：<b>Check → NGINX → env_var_list</b>（或 <code>~/.bashrc</code>）。專案沒有 dotenv，只讀真正的環境變數。</p>
+  </section>
+
+  <section>
+    <h2><span class="n">4</span>資料庫（建議 PostgreSQL）</h2>
+    <table>
+      <tr><th>變數</th><th>範例</th></tr>
+      <tr><td><code>DJANGO_DB_ENGINE</code></td><td><code>postgres</code>（留空 = SQLite）</td></tr>
+      <tr><td><code>DJANGO_DB_NAME</code> / <code>_USER</code></td><td><code>minimes</code> / <code>minimes</code></td></tr>
+      <tr><td><code>DJANGO_DB_PASSWORD</code> / <code>_HOST</code> / <code>_PORT</code></td><td><code>***</code> / <code>127.0.0.1</code> / <code>5432</code></td></tr>
+    </table>
+    <p style="margin:1.4mm 0 0 0">driver 另裝：<code>pip install "psycopg[binary]"</code>（MySQL 用 <code>mysqlclient</code>），並加進 <code>domcloud.sh</code>。</p>
+  </section>
+
+  <section>
+    <h2><span class="n">5</span>首次帳號（登入用 Employee ID）</h2>
+    <pre>python manage.py createsuperuser --username=admin --email=admin@網域
+python manage.py create_employee --username admin --emp-no EMP-001 \
+  --role admin --dept GM-001 --dept-name "GM Room" \
+  --position GMR-001 --position-name "General Manager"</pre>
+    <p style="margin:1.4mm 0 0 0">登入欄位輸入 <b>EMP-001</b>（不是 <code>admin</code>）。<code>create_employee</code> 不建 User、不改密碼。</p>
+  </section>
+
+  <section>
+    <h2><span class="n">6</span>上線檢查清單</h2>
+    <ul class="check">
+      <li><code>restart</code> 後 <code>curl -I https://網域/</code> → 200/302</li>
+      <li>登入頁 200、<b>登入 POST 200</b>（403 = CSRF origin 沒設）</li>
+      <li><code>/equipment/list/</code>、<code>/material/list/</code> → 200</li>
+      <li><b>FileLibrary 下載 Content-Length &gt; 0</b>（最容易漏）</li>
+      <li><code>/media/equipment_images/...</code> 圖片 → 200</li>
+      <li>無 500，Passenger log 乾淨</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="n">7</span>常見錯誤對照</h2>
+    <table>
+      <tr><th>症狀</th><th>原因 → 修正</th></tr>
+      <tr><td>登入 403</td><td>CSRF origin 未設 → 設 <code>DJANGO_CSRF_TRUSTED_ORIGINS</code></td></tr>
+      <tr><td>下載 0 bytes</td><td>X-Accel 無 internal location → <code>DJANGO_USE_X_ACCEL=0</code></td></tr>
+      <tr><td><code>/media/</code> 404</td><td>symlink 沒建或被清 → <code>ln -sfn ../media public/media</code></td></tr>
+      <tr><td><code>no such table</code></td><td>migrations 被 gitignore → <code>migrate --run-syncdb</code></td></tr>
+      <tr><td>改了檔案沒生效</td><td>Passenger 不自動重載 → <code>restart</code></td></tr>
+    </table>
+  </section>
+
+  <section>
+    <h2><span class="n">8</span>已知限制</h2>
+    <div class="warn">
+      <b>source: clear</b> 會清空應用目錄 → <b>SQLite 的 db.sqlite3 與 media/ 每次部署都會消失</b>。
+      正式站請改用 §4 的資料庫服務，並把 media 放 repo 外（symlink 回來）。
+    </div>
+    <ul style="margin-top:1.6mm">
+      <li>影片轉 720p 需 <code>ffmpeg</code> 在 PATH，否則只能上傳。</li>
+      <li>FileLibrary 走 Django 串流會佔用應用行程；大量下載建議改回 nginx internal location。</li>
+      <li>閒置登出 10 分鐘（<code>SESSION_COOKIE_AGE=600</code>），demo 可改 1800。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="n">9</span>與官方 python-django.yml 的差異</h2>
+    <div class="ok">
+      官方樣板會執行 <code>django-admin startproject app .</code>（從零建專案）並硬寫 package <code>app</code>，
+      <b>不能直接部署本 repo</b>。本專案：package 是 <code>miniMES</code>、依賴走
+      <code>requirements.txt</code>、資料表要 <code>--run-syncdb</code>、下載要關掉 X-Accel、
+      <code>/media/</code> 要靠 symlink。完整說明：<code>docs/domcloud.md</code>。
+    </div>
+  </section>
+
+</div>
+
+<footer>
+  <span>Antigravity MES · DOM Cloud 上線 SOP（繁中）</span>
+  <span>2026-12-04 · commit f80700b · 詳見 docs/domcloud.md</span>
+</footer>
+</body>
+</html>
