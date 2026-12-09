@@ -37,6 +37,9 @@ nginx:
       proxy_pass: http://127.0.0.1:8090
 
 commands:
+  # -1) 先更新程式碼：DOM Cloud 的 Deploy 只會跑指令，不會自動 git pull
+  - git pull --ff-only
+
   # 0) 載入 ~/.mes.env（SECRET_KEY / DEBUG / HOSTS / CSRF / USE_X_ACCEL / STATIC_ROOT / PROXY_HEADERS）
   - if [ -f "$HOME/.mes.env" ]; then set -a; . "$HOME/.mes.env"; set +a; fi
 
