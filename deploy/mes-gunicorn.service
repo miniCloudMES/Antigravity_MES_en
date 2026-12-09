@@ -7,7 +7,7 @@ Type=simple
 WorkingDirectory=%h/public_html
 EnvironmentFile=%h/.mes.env
 Environment=PYTHONUNBUFFERED=1
-ExecStart=%h/.pyenv/shims/gunicorn miniMES.wsgi:application --bind 127.0.0.1:8090 --workers 2 --timeout 180 --access-logfile %h/logs/gunicorn_access.log --error-logfile %h/logs/gunicorn_error.log
+ExecStart=%h/.pyenv/shims/gunicorn miniMES.wsgi:application --bind 127.0.0.1:8090 --worker-class gthread --workers 2 --threads 4 --timeout 300 --access-logfile %h/logs/gunicorn_access.log --error-logfile %h/logs/gunicorn_error.log
 Restart=always
 RestartSec=3
 

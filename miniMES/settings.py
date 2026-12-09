@@ -245,7 +245,9 @@ if os.environ.get('DJANGO_MEDIA_ROOT'):
 
 # ffmpeg for video transcoding (servers typically use system ffmpeg; dev machines can use imageio-ffmpeg)
 import shutil
-FFMPEG_BIN = shutil.which('ffmpeg') or ''
+# DJANGO_FFMPEG_BIN wins over PATH lookup: services (systemd/gunicorn) often have a minimal PATH,
+# and PaaS installs land in ~/usr/bin which is not on the service PATH.
+FFMPEG_BIN = os.environ.get('DJANGO_FFMPEG_BIN') or shutil.which('ffmpeg') or ''
 if not FFMPEG_BIN:
     try:
         import imageio_ffmpeg

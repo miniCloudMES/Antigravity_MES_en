@@ -23,6 +23,7 @@
 
 features:
   - python stable          # Django 5.2 需要 Python >= 3.10
+  - dnf ffmpeg             # 影片轉 720p 需要（裝到 ~/usr/bin）
 
 nginx:
   root: public_html/public
@@ -45,6 +46,9 @@ commands:
 
   # 1) 依賴（gunicorn 是 PaaS 上的應用伺服器）
   - pip install -r requirements.txt gunicorn
+
+  # 1b) 把 ffmpeg 絕對路徑寫進 ~/.mes.env（systemd 的 PATH 看不到 ~/usr/bin）
+  - F=$(command -v ffmpeg || true); if [ -n "$F" ]; then grep -v "^DJANGO_FFMPEG_BIN=" ~/.mes.env > ~/.mes.env.tmp; echo DJANGO_FFMPEG_BIN=$F >> ~/.mes.env.tmp; mv ~/.mes.env.tmp ~/.mes.env; chmod 600 ~/.mes.env; fi
 
   # 2) 靜態檔輸出到 nginx root（DJANGO_STATIC_ROOT 由 ~/.mes.env 指定）
   - mkdir -p public/static
