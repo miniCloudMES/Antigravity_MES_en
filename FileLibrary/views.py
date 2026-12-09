@@ -1,7 +1,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import Http404, JsonResponse, HttpResponse
+from django.http import Http404, JsonResponse, HttpResponse, FileResponse
 from django.views.decorators.http import require_POST
 from django.db import models
 from django.conf import settings
@@ -33,6 +33,27 @@ def _accel_redirect_uri(file_name):
     the URI through ``alias`` in the ``/internal_media/`` location.
     """
     return '/internal_media/' + quote(file_name)
+
+
+def _stored_file_response(field, content_type, disposition, accept_ranges=False):
+    """Serve a stored file either through nginx (X-Accel-Redirect) or Django.
+
+    X-Accel-Redirect is a zero-copy handoff, but it silently produces an *empty
+    200* on any host whose nginx has no matching ``/internal_media/`` internal
+    location (Passenger/PaaS deployments). ``FILELIBRARY_USE_X_ACCEL`` (env
+    ``DJANGO_USE_X_ACCEL``) selects the mode; the streaming branch keeps the
+    exact same headers so clients cannot tell the difference.
+    """
+    if getattr(settings, 'FILELIBRARY_USE_X_ACCEL', True):
+        response = HttpResponse()
+        response['X-Accel-Redirect'] = _accel_redirect_uri(field.name)
+    else:
+        response = FileResponse(open(field.path, 'rb'), content_type=content_type)
+    response['Content-Type'] = content_type
+    response['Content-Disposition'] = disposition
+    if accept_ranges:
+        response['Accept-Ranges'] = 'bytes'
+    return response
 
 
 def _content_disposition(filename, disposition='attachment'):
@@ -374,13 +395,14 @@ def file_download(request, pk):
             raise Http404('File does not exist')
     except (OSError, ValueError):
         raise Http404('File could not be read')
-    # Use X-Accel-Redirect to hand off to nginx directly
-    # percent-encoded URI + RFC 5987 filename so non-ASCII names also work
-    response = HttpResponse()
-    response['X-Accel-Redirect'] = _accel_redirect_uri(f.file.name)
-    response['Content-Type'] = 'application/octet-stream'
-    response['Content-Disposition'] = _content_disposition(f.filename, 'attachment')
-    return response
+    # Hand off to nginx (X-Accel-Redirect) or stream from Django — see
+    # _stored_file_response. percent-encoded URI + RFC 5987 filename so
+    # non-ASCII names also work.
+    return _stored_file_response(
+        f.file,
+        'application/octet-stream',
+        _content_disposition(f.filename, 'attachment'),
+    )
 
 
 @login_required
@@ -394,13 +416,13 @@ def file_standard_download(request, pk):
             raise Http404('Standardized file does not exist')
     except (OSError, ValueError):
         raise Http404('File could not be read')
-    # Always inline playback via X-Accel-Redirect
-    response = HttpResponse()
-    response['X-Accel-Redirect'] = _accel_redirect_uri(f.video_standard.name)
-    response['Content-Type'] = 'video/mp4'
-    response['Accept-Ranges'] = 'bytes'
-    response['Content-Disposition'] = 'inline'
-    return response
+    # Inline playback: nginx handoff or Django streaming (see _stored_file_response)
+    return _stored_file_response(
+        f.video_standard,
+        'video/mp4',
+        'inline',
+        accept_ranges=True,
+    )
 
 
 @login_required

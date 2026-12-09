@@ -137,12 +137,48 @@ WSGI_APPLICATION = 'miniMES.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+# Database: SQLite by default. Set DJANGO_DB_ENGINE to run on a server database:
+#   postgres | mysql | (any dotted path, e.g. django.db.backends.postgresql)
+# plus DJANGO_DB_NAME / DJANGO_DB_USER / DJANGO_DB_PASSWORD / DJANGO_DB_HOST /
+# DJANGO_DB_PORT (and optional DJANGO_DB_CONN_MAX_AGE, default 60s).
+# SQLite stays available by leaving DJANGO_DB_ENGINE unset.
+_DB_ENGINE_ALIASES = {
+    'postgres': 'django.db.backends.postgresql',
+    'postgresql': 'django.db.backends.postgresql',
+    'mysql': 'django.db.backends.mysql',
+    'sqlite': 'django.db.backends.sqlite3',
+    'sqlite3': 'django.db.backends.sqlite3',
 }
+_DB_ENGINE_RAW = os.environ.get('DJANGO_DB_ENGINE', '').strip()
+if _DB_ENGINE_RAW:
+    _db_engine = _DB_ENGINE_ALIASES.get(_DB_ENGINE_RAW.lower(), _DB_ENGINE_RAW)
+    if _db_engine.endswith('sqlite3'):
+        DATABASES = {
+            'default': {
+                'ENGINE': _db_engine,
+                'NAME': os.environ.get('DJANGO_DB_NAME', str(BASE_DIR / 'db.sqlite3')),
+            }
+        }
+    else:
+        DATABASES = {
+            'default': {
+                'ENGINE': _db_engine,
+                'NAME': os.environ.get('DJANGO_DB_NAME', 'minimes'),
+                'USER': os.environ.get('DJANGO_DB_USER', ''),
+                'PASSWORD': os.environ.get('DJANGO_DB_PASSWORD', ''),
+                'HOST': os.environ.get('DJANGO_DB_HOST', '127.0.0.1'),
+                'PORT': os.environ.get('DJANGO_DB_PORT', ''),
+                'CONN_MAX_AGE': int(os.environ.get('DJANGO_DB_CONN_MAX_AGE', '60')),
+                'OPTIONS': {'charset': 'utf8mb4'} if _db_engine.endswith('mysql') else {},
+            }
+        }
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 
 
 # Password validation
@@ -212,6 +248,11 @@ LOGOUT_REDIRECT_URL = '/'
 SESSION_COOKIE_AGE = 600
 SESSION_SAVE_EVERY_REQUEST = True
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
+# FileLibrary downloads: hand the file off to nginx with X-Accel-Redirect by default.
+# On hosts whose nginx has no /internal_media/ internal location (Passenger/PaaS boxes)
+# set DJANGO_USE_X_ACCEL=0 so Django streams the bytes instead of returning an empty 200.
+FILELIBRARY_USE_X_ACCEL = _env_bool('DJANGO_USE_X_ACCEL', True)
 
 CRISPY_ALLOWED_TEMPLATE_PACKS = "bootstrap5"
 CRISPY_TEMPLATE_PACK = "bootstrap5"

@@ -98,11 +98,12 @@ STAMP=$(date +%Y%m%d-%H%M%S)
 ok "本機版本 $PREV（$STAMP）"
 
 if [ "$SKIP_TESTS" -eq 0 ] && [ -x .venv/bin/python ]; then
-    info "本機把關：manage.py check + tests"
+    TESTS="${MES_TESTS:-miniMES FileLibrary Orgnization Production}"
+    info "本機把關：manage.py check + tests ($TESTS)"
     if ! .venv/bin/python manage.py check 2>&1 | grep -q "no issues"; then
         fail "本機 check 失敗，中止（未動遠端）"; exit 1
     fi
-    T=$(.venv/bin/python manage.py test miniMES.tests 2>&1)
+    T=$(.venv/bin/python manage.py test $TESTS 2>&1)
     echo "$T" | grep -E "^(Ran|OK|FAILED)" | sed 's/^/       /'
     echo "$T" | grep -qE "^OK" || { fail "本機測試失敗，中止（未動遠端）"; exit 1; }
     ok "本機檢查通過"

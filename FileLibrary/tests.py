@@ -87,3 +87,54 @@ class FileDownloadHeaderTestCase(RoleAccessTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response['X-Accel-Redirect'], '/internal_media/file_library/plain.pdf')
         self.assertIn('filename="plain.pdf"', response['Content-Disposition'])
+
+
+@override_settings(MEDIA_ROOT=tempfile.mkdtemp(prefix='mes-test-media-'),
+                   FILELIBRARY_USE_X_ACCEL=False)
+class FileDownloadStreamFallbackTestCase(RoleAccessTestCase):
+    """Without an nginx internal location the download must stream the bytes.
+
+    Regression guard: the views used to answer with nothing but
+    X-Accel-Redirect, so on hosts whose nginx has no /internal_media/ location
+    (Passenger/PaaS) every download was a 200 with an empty body.
+    """
+
+    PAYLOAD = b'%PDF-1.4 streamed by django'
+
+    def _make_file(self, name='康軒英語.pdf'):
+        return LibraryFile.objects.create(
+            title='fallback',
+            file=SimpleUploadedFile(name, BytesIO(self.PAYLOAD).read(),
+                                    content_type='application/pdf'),
+        )
+
+    def test_download_streams_body_when_accel_disabled(self):
+        obj = self._make_file()
+        self._login(self.user_admin)
+
+        response = self.client.get(reverse('filelibrary:file-download', args=[obj.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('X-Accel-Redirect', response)
+        body = b''.join(response.streaming_content)
+        self.assertEqual(body, self.PAYLOAD)
+        self.assertEqual(response['Content-Type'], 'application/octet-stream')
+        self.assertIn("filename*=UTF-8''", response['Content-Disposition'])
+
+    def test_standard_video_streams_with_byte_ranges(self):
+        obj = LibraryFile.objects.create(
+            title='clip',
+            file=SimpleUploadedFile('clip.mp4', BytesIO(b'original').read(),
+                                    content_type='video/mp4'),
+            video_standard=SimpleUploadedFile('clip_720p.mp4', BytesIO(b'standard body').read(),
+                                              content_type='video/mp4'),
+            video_status='COMPLETED',
+        )
+        self._login(self.user_admin)
+
+        response = self.client.get(
+            reverse('filelibrary:file-standard-download', args=[obj.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('X-Accel-Redirect', response)
+        self.assertEqual(response['Accept-Ranges'], 'bytes')
+        self.assertEqual(response['Content-Type'], 'video/mp4')
+        self.assertEqual(b''.join(response.streaming_content), b'standard body')

@@ -18,6 +18,8 @@ PROJECT="${MES_PROJECT:-/home/karo/Software/Antigravity_MES}"
 SERVICE="${MES_SERVICE:-mes-local}"
 URL_BIN="$HOME/.local/bin/mes-url"
 FALLBACK_URL="https://mes.taile4acb3.ts.net"
+# 測試範圍（可用 MES_TESTS 覆寫，例如 MES_TESTS=miniMES.tests 只跑 logging 測試）
+TESTS="${MES_TESTS:-miniMES FileLibrary Orgnization Production}"
 
 FORCE=0
 SKIP_TESTS=0
@@ -84,8 +86,8 @@ fi
 ok "check 無問題"
 
 if [ "$SKIP_TESTS" -eq 0 ]; then
-    info "manage.py test miniMES.tests"
-    TEST_OUT=$("$PY" manage.py test miniMES.tests 2>&1)
+    info "manage.py test $TESTS"
+    TEST_OUT=$("$PY" manage.py test $TESTS 2>&1)
     echo "$TEST_OUT" | grep -E "^(Ran|OK|FAILED)" | sed 's/^/       /'
     if ! echo "$TEST_OUT" | grep -qE "^OK"; then
         fail "測試失敗 → 還原到 $PREV，線上維持舊版"
