@@ -1,8 +1,38 @@
 # 部署 Antigravity_MES 到 DOM Cloud
 
-DOM Cloud 用 **nginx + Phusion Passenger** 跑 WSGI，不是 uwsgi/gunicorn。
-官方 `python-django.yml` 樣板會執行 `django-admin startproject app .`（從零建新專案），
-**不能直接用在本專案**；請用 repo 根目錄的 `domcloud.sh`。
+實際架構（實測後定案）：
+
+```
+Internet → nginx(443)
+             ├── /static/  → public_html/public/static   （collectstatic 輸出）
+             ├── /media/   → public_html/public/media → ../media
+             └── /         → proxy_pass 127.0.0.1:8090 → gunicorn (systemd --user) → Django
+```
+
+**不要用 Phusion Passenger**：這台機器的 Passenger 不會啟動 App（即使 vhost 設好
+`passenger_enabled` / `app_type` / `startup_file` / `app_root`，nginx 仍把請求當靜態檔，
+`/var/run/passenger-instreg` 是空的）。官方 `python-django.yml` 樣板用
+`django-admin startproject app .` 從零建專案，也不適用；請用 repo 根目錄的
+`domcloud.sh`（nginx locations + gunicorn）。
+
+現行站點：**https://minimes.osk.dom.my.id**，SSH `minimes@140.83.51.241`。
+
+## 0. 日常更新（最常用）
+
+本機改完 → commit → 一行指令：
+
+```bash
+cd /home/karo/Software/Antigravity_MES
+./deploy-domcloud.sh
+```
+
+流程：本機 52 個測試 → push GitHub → SSH `git pull` → `pip install -r requirements.txt gunicorn`
+→ `migrate --run-syncdb` → `collectstatic` → 寫 ffmpeg 路徑 → 重啟 `mes-gunicorn`
+→ 公開網址健康檢查（`/` 與 `/accounts/login/` 都要 200）→ 失敗自動
+`git reset --hard` 回上一版並重啟。
+
+旗標：`--skip-tests`（跳測試）、`--no-push`（只部署目前 HEAD）、`--dry-run`。
+**不需要**在 DomCloud 面板按 Deploy；面板那條路（重貼 `domcloud.sh` → Deploy）留作備援。
 
 ## 1. 前置
 
@@ -17,8 +47,9 @@ DOM Cloud 用 **nginx + Phusion Passenger** 跑 WSGI，不是 uwsgi/gunicorn。
 
 ## 2. 必要環境變數
 
-這個專案**沒有 python-dotenv**，只讀真正的環境變數。設在
-**Check → NGINX → `env_var_list`**（或 `~/.bashrc`），設定後要 `restart`。
+這個專案**沒有 python-dotenv**，只讀真正的環境變數。存在伺服器的 `~/.mes.env`
+（`chmod 600`，repo 外；`deploy-domcloud.sh` 會用它），需要重啟時
+`systemctl --user restart mes-gunicorn`（或直接跑部署腳本）。
 
 | 變數 | 必填 | 說明 |
 |---|---|---|
@@ -58,7 +89,7 @@ Driver 需另外安裝：
 - 大量檔案（這個專案在本機約 379M）建議放 repo 外的固定路徑，部署後 symlink 回
   `media/`：`ln -sfn /home/<user>/data/media media`。
 - FileLibrary 下載在 `DJANGO_USE_X_ACCEL=0` 時由 Django `FileResponse` 串流
-  （功能等價，但大檔會吃 Passenger process；影片播放仍支援 byte range）。
+  （功能等價，但大檔會佔住 gunicorn worker；串流模式對 Range 請求回 200 全文，不是 206）。
 
 ## 4. 第一次部署後的帳號
 
@@ -72,10 +103,10 @@ python manage.py create_employee --username admin --emp-no EMP-001 --role admin 
 登入時輸入的是 **Employee ID（`EMP-001`）**，不是 Django 的 `admin`。
 `create_employee` 不會建 User，也不會改密碼；密碼用 `manage.py changepassword` 設定。
 
-## 5. 每次部署的檢查清單
+## 5. 部署後檢查清單
 
-1. 部署完成後執行 `restart`（Passenger **不會**因檔案變更自動重啟）。
-2. `curl -I https://<domain>/` → 302/200
+0. 用 `./deploy-domcloud.sh` 部署時，前 5 項它會自動驗證（健康檢查失敗會自動回滾）。
+1. `curl -I https://<domain>/` → 302/200
 3. 登入頁 → 200；登入 POST → 200（403 = CSRF origin 沒設）
 4. `/equipment/list/`、`/material/list/` → 200
 5. **FileLibrary 下載必須有內容**（`Content-Length > 0`）——這是最容易漏的一項
@@ -90,4 +121,4 @@ python manage.py create_employee --username admin --emp-no EMP-001 --role admin 
 | 大檔播放 | 非 X-Accel 模式下 Django 串流回 200 全文（不是 206），可以播但拖動進度條體驗較差；`/media/` 由 nginx 出檔時才有真正的 Range 支援 |
 | 大檔下載 | 走 Django 串流，吃應用行程；大量下載建議改回 nginx `internal` location |
 | 閒置登出 | `SESSION_COOKIE_AGE=600`（10 分鐘），對外 demo 可改成 1800 |
-| 部署 | Passenger 重啟是站點層級，沒有 systemd unit 可調 |
+| 部署 | gunicorn 由 `systemctl --user` 管理（`mes-gunicorn`）；`loginctl enable-linger` 必須開，否則登出後服務會停 |
