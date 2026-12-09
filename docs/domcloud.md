@@ -85,7 +85,9 @@ python manage.py create_employee --username admin --emp-no EMP-001 --role admin 
 
 | 項目 | 說明 |
 |---|---|
-| 影片轉 720p | 需要 `ffmpeg` 在 PATH；沒有就只能上傳不能轉檔（`FFMPEG_BIN` 為空） |
+| 影片轉 720p | `ffmpeg` 由 `requirements.txt` 的 **`imageio-ffmpeg`**（aarch64 static build）提供；部署時會把絕對路徑寫進 `~/.mes.env` 的 `DJANGO_FFMPEG_BIN`，因為 systemd 服務的 PATH 看不到 pip 的 binaries 目錄。DomCloud 的 `dnf ffmpeg` feature 實測無效（`~/usr` 從未建立） |
+| 部署時 site-packages 會被重置 | 每次 Deploy 的 `python stable` feature 會重建 pyenv Python（site-packages 清空），所以 `domcloud.sh` 的 `pip install -r requirements.txt gunicorn` 必須排在最前面，任何手動 `pip install` 的東西都要 pin 進 `requirements.txt`，否則下一次部署就消失 |
+| 大檔播放 | 非 X-Accel 模式下 Django 串流回 200 全文（不是 206），可以播但拖動進度條體驗較差；`/media/` 由 nginx 出檔時才有真正的 Range 支援 |
 | 大檔下載 | 走 Django 串流，吃應用行程；大量下載建議改回 nginx `internal` location |
 | 閒置登出 | `SESSION_COOKIE_AGE=600`（10 分鐘），對外 demo 可改成 1800 |
 | 部署 | Passenger 重啟是站點層級，沒有 systemd unit 可調 |
